@@ -55,10 +55,8 @@ def _format_duration(seconds: float):
 
 
 def _build_report_path(
-        stem: str,
-        timestamp: datetime,
-        extension: str = 'log',
-        log_dir_path: Path = LOG_ANALYZE_PATH
+        stem: str, timestamp: datetime,
+        extension: str, log_dir_path: Path
 ) -> Path:
 
     formatted_time = timestamp.strftime('%Y-%m-%d_%H-%M-%S')
@@ -83,3 +81,21 @@ def _build_single_report(record: AnalysisRecord) -> str:
             Saved: {_format_bytes(saved_bytes)} - {reduction}%
     """)
 
+
+def report(
+        analysis_record: AnalysisRecord,
+        extension: str = 'log',
+        dir_path: Path = LOG_ANALYZE_PATH
+) -> Path:
+
+    file_stem = analysis_record.paths[0].stem
+    timestamp = datetime.now()
+    dir_path.mkdir(parents=True, exist_ok=True)
+    path = _build_report_path(file_stem, timestamp, extension, dir_path)
+
+    content = _build_single_report(analysis_record)
+
+    with open(path, 'w', encoding="UTF-8") as f:
+        f.write(content)
+
+    return path
