@@ -5,7 +5,7 @@ from pathlib import Path
 from textwrap import dedent
 from typing import Literal
 
-from config import CONFIG  # TODO: fix import path
+from vidqueue.config import CONFIG
 
 LOG_ANALYZE_PATH = Path(CONFIG["paths"]["log_analyze_path"])
 
@@ -74,15 +74,24 @@ def _build_single_report(record: AnalysisRecord) -> str:
     dur_conv = _format_duration(record.durations[1])
     size_before, size_after = record.sizes or (0, 0)
     saved_bytes = size_before - size_after
-    reduction = record.reduction or 0.0
+
+    quality_str = f"{record.score}%" if record.score is not None else "N/A"
+    saved_str = (
+        f"{_format_bytes(saved_bytes)} - {record.reduction}%"
+        if record.reduction is not None
+        else "N/A"
+    )
 
     return dedent(f"""\
-        File:     {org_path} -> {conv_path}
-        Mode:     {record.mode}
-        Duration: {dur_org} | {dur_conv}
-        Quality:  {record.score}%
-        Size:     {_format_bytes(size_before)} -> {_format_bytes(size_after)}
-            Saved: {_format_bytes(saved_bytes)} - {reduction}%
+        Original:  {org_path}
+        Converted: {conv_path}
+        Mode:      {record.mode}
+        Status:    {record.status}
+        Duration:  orig {dur_org} | conv {dur_conv}
+        Quality:   {quality_str}
+        Size:      {_format_bytes(size_before)} -> {_format_bytes(size_after)}
+            Saved:  {saved_str}
+        Note:      {record.note}
     """)
 
 
