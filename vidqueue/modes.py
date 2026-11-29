@@ -6,6 +6,7 @@ from vidqueue.config import CONFIG
 from vidqueue.core import ffmpeg_runner, queue_manager
 from vidqueue.core import matcher
 from vidqueue.video_analyzer import analyze
+from vidqueue.reporter import AnalysisRecord, report
 
 
 def process_file(file, args, extra: dict, date_now: str,
@@ -142,29 +143,70 @@ def analyze_mode(args) -> int:
 
 
 def analyze_queue_mode(args) -> int:
+    if not args.input_path.is_dir():
+        print(f"The input path: '{args.input_path}' must be a directory.")
+        return 1
+
+    if not args.output_path.is_dir():
+        print(f"The output path: '{args.output_path}' must be a directory.")
+        return 1
+
     video_pairs = matcher.get_matched_pairs(args.input_path, args.output_path)
 
     if not video_pairs:
         print("No matching video pairs found.")
         return 0
 
+    session_ts = datetime.now()
     has_failure = False
+
     for stem, (org_path, con_path) in video_pairs.items():
         print(stem)
-        if matcher.is_duration_mismatched(org_path, con_path, args.tolerance):
-            print(
-                f"\n[WARN] Skipping '{stem}': duration difference "
-                f"exceeds {args.tolerance}s tolerance."
-            )
-            continue
-        # reduction = matcher.calculate_size_reduction(org_path, con_path)
+        res = reduction = None
+        note = ""
 
-        res = _run_analysis(org_path, con_path, args.intensity)
+        org_size = org_path.stat().st_size
+        con_size = con_path.stat().st_size
 
-        if res is None:
+        try:
+            org_duration = ffmpeg_runner.get_video_length(org_path)
+            con_duration = ffmpeg_runner.get_video_length(con_path)
+        except ValueError:
+            org_duration = con_duration = 0.0
             has_failure = True
+            status = "FAILED"
+            note = "Failed to read video duration"
+        else:
+            if matcher.is_duration_mismatched(
+                org_path, con_path, args.tolerance,
+                durations=(org_duration, con_duration),
+            ):
+                print(
+                    f"\n[WARN] Skipping '{stem}': duration difference "
+                    f"exceeds {args.tolerance}s tolerance."
+                )
+                status = 'SKIPPED'
+                note = "Duration difference exceeds the allowed tolerance"
+            else:
+                reduction = matcher.calculate_size_reduction(org_path, con_path)
+                res = _run_analysis(org_path, con_path, args.intensity)
 
-        # TODO calculate reduction and save batch report
+                if res is None:
+                    has_failure = True
+                    status = "FAILED"
+                else:
+                    status = "OK"
+
+        a_record = AnalysisRecord(
+            (org_path, con_path),
+            (org_duration, con_duration),
+            args.intensity,
+            status, res, reduction,
+            (org_size, con_size),
+            note
+        )
+        report(a_record, session_ts, a=True)
+
     return 1 if has_failure else 0
 
 
