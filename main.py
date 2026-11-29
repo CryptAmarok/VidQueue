@@ -3,14 +3,20 @@ import os
 import sys
 
 from vidqueue.cli import parse_arguments
-from vidqueue.modes import analyze_mode, list_mode, resume_mode, run_mode
+from vidqueue.modes import (
+    analyze_mode,
+    analyze_queue_mode,
+    list_mode,
+    resume_mode,
+    run_mode,
+)
 from vidqueue.utils import get_target_files, validate_environment
 
 
 def main() -> int:
     """Entry point of the application. Returns exit code."""
     args = parse_arguments()
-    
+
     if args.mode != 'resume':
         if validate_environment(args):
             return 1
@@ -25,6 +31,8 @@ def main() -> int:
             return list_mode(largest_files)
         case 'analyze':
             return analyze_mode(args)
+        case 'analyze-queue':
+            return analyze_queue_mode(args)
         case 'resume':
             return resume_mode()
     return 0

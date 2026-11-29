@@ -77,6 +77,7 @@ def parse_arguments():
     # analyze queue mode
     parser_analyze_queue = subparser.add_parser(
         'analyze-queue', aliases=['aq'])
+    parser_analyze_queue.set_defaults(mode='analyze-queue')
     parser_analyze_queue.add_argument("input_path", type=Path)
     parser_analyze_queue.add_argument("output_path", type=Path)
     parser_analyze_queue.add_argument(

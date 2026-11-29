@@ -75,7 +75,7 @@ def _build_single_report(record: AnalysisRecord) -> str:
     size_before, size_after = record.sizes or (0, 0)
     saved_bytes = size_before - size_after
 
-    quality_str = f"{record.score}%" if record.score is not None else "N/A"
+    quality_str = record.score if record.score is not None else "N/A"
     saved_str = (
         f"{_format_bytes(saved_bytes)} - {record.reduction}%"
         if record.reduction is not None

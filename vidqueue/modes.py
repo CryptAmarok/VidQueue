@@ -3,10 +3,9 @@ from pathlib import Path
 
 from vidqueue import utils
 from vidqueue.config import CONFIG
-from vidqueue.core import ffmpeg_runner, queue_manager
-from vidqueue.core import matcher
-from vidqueue.video_analyzer import analyze
+from vidqueue.core import ffmpeg_runner, matcher, queue_manager
 from vidqueue.reporter import AnalysisRecord, report
+from vidqueue.video_analyzer import analyze
 
 
 def process_file(file, args, extra: dict, date_now: str,
