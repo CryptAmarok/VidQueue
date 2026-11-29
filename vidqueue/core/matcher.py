@@ -1,7 +1,6 @@
 from pathlib import Path
 
 from ..utils import SUFFIX_FORMATS
-from .ffmpeg_runner import get_video_length
 
 
 def _get_videos(path_dir: Path) -> dict[str, Path]:
@@ -43,17 +42,12 @@ def calculate_size_reduction(
 
 
 def is_duration_mismatched(
-    original_video: Path,
-    converted_video: Path,
-    tolerance: float = 0.5
+    original_duration: float,
+    converted_duration: float,
+    tolerance: float = 0.5,
 ) -> bool:
-    """Checks if absolute duration difference between videos 
-    exceeds tolerance."""
-
-    t_orig_vid = get_video_length(original_video)
-    t_conv_vid = get_video_length(converted_video)
-
+    """Check if duration difference (in seconds) exceeds tolerance."""
     # Absolute Duration Difference
-    delta_t = abs(t_orig_vid - t_conv_vid)
+    delta_t = abs(original_duration - converted_duration)
 
     return delta_t > tolerance

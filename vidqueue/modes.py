@@ -178,8 +178,7 @@ def analyze_queue_mode(args) -> int:
             note = "Failed to read video duration"
         else:
             if matcher.is_duration_mismatched(
-                org_path, con_path, args.tolerance,
-                durations=(org_duration, con_duration),
+                org_duration, con_duration, args.tolerance
             ):
                 print(
                     f"\n[WARN] Skipping '{stem}': duration difference "
