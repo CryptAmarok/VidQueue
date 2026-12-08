@@ -1,8 +1,7 @@
-from dataclasses import dataclass
+from dataclasses import astuple, dataclass
 from datetime import datetime, timedelta
 from math import log10
 from pathlib import Path
-from textwrap import dedent
 from typing import Literal
 
 from vidqueue.config import CONFIG
@@ -17,6 +16,18 @@ METRIC_BY_MODE = {
     "deep": "VMAF",
 }
 
+TABLE_COLUMNS = (
+    "File",
+    "Status",
+    "Quality",
+    "Orig Duration",
+    "Conv Duration",
+    "Orig Size",
+    "Conv Size",
+    "Saved",
+    "Reduction",
+)
+
 
 @dataclass(frozen=True)
 class AnalysisRecord:
@@ -28,6 +39,19 @@ class AnalysisRecord:
     reduction: float | None = None
     sizes: tuple[int, int] | None = None
     note: str = ""
+
+
+@dataclass(frozen=True)
+class FormattedRow:
+    file: str
+    status: str
+    quality: str
+    orig_duration: str
+    conv_duration: str
+    size_orig: str
+    size_conv: str
+    saved: str
+    reduction: str
 
 
 def _format_bytes(size: int) -> str:
@@ -71,53 +95,99 @@ def _build_report_path(
     return log_dir_path / file_name
 
 
-def _build_single_report(record: AnalysisRecord) -> str:
-    org_path, conv_path = record.paths
+def _format_row_cells(record: AnalysisRecord) -> FormattedRow:
+    conv_path = record.paths[1]
     dur_org = _format_duration(record.durations[0])
     dur_conv = _format_duration(record.durations[1])
     size_before, size_after = record.sizes or (0, 0)
-    saved_bytes = size_before - size_after
 
-    quality_str = f"{record.score}%" if record.score is not None else "N/A"
-    saved_str = (
-        f"{_format_bytes(saved_bytes)} - {record.reduction}%"
-        if record.reduction is not None
-        else "N/A"
+    saved_bytes = _format_bytes(size_before - size_after)
+    reduction = (
+        f"{record.reduction}%" if record.reduction is not None else "N/A"
     )
 
-    return dedent(f"""\
-        Original:  {org_path}
-        Converted: {conv_path}
-        Mode:      {record.mode}
-        Status:    {record.status}
-        Duration:  orig {dur_org} | conv {dur_conv}
-        Quality:   {quality_str}
-        Size:      {_format_bytes(size_before)} -> {_format_bytes(size_after)}
-            Saved:  {saved_str}
-        Note:      {record.note}
-    """)
+    quality_str = f"{record.score}%" if record.score is not None else "N/A"
+
+    return FormattedRow(
+        conv_path.name,
+        record.status,
+        quality_str,
+        dur_org,
+        dur_conv,
+        _format_bytes(size_before),
+        _format_bytes(size_after),
+        saved_bytes,
+        reduction
+    )
+
+
+def _build_header_md(
+        timestamp: datetime,
+        stem: str | None = None,
+        mode: SCAN_MODE | None = None,
+) -> str:
+    title = f"# Analysis Report — {stem}" if stem else "# Analysis Report"
+    meta = f"**Date:** {timestamp:%Y-%m-%d %H:%M:%S}"
+    if mode:
+        metric = METRIC_BY_MODE.get(mode, mode)
+        meta += f" | **Mode:** {mode} ({metric})"
+    return f"{title}\n\n{meta}"
+
+
+def _build_table_header_md() -> str:
+    header = "| " + " | ".join(TABLE_COLUMNS) + " |"
+    separator = "| " + " | ".join([":---:"] * len(TABLE_COLUMNS)) + " |"
+    return f"{header}\n{separator}"
+
+
+def _build_row_md(row: FormattedRow) -> str:
+
+    md_row = " | ".join(data.replace("|", r"\|") for data in astuple(row))
+    return "| " + md_row + " |"
+
+
+def _build_table(records: list[AnalysisRecord]) -> str:
+    header = _build_table_header_md()
+    body = ""
+    for record in records:
+        items = _format_row_cells(record)
+        body += "\n" + _build_row_md(items)
+
+    return header + body
+
+
+def _build_notes(records: list[AnalysisRecord]) -> str:
+    return '\n'.join(
+        f"- {record.paths[1].name}: {record.note}"
+        for record in records
+        if record.note
+    )
 
 
 def report(
-        analysis_record: AnalysisRecord,
+        records: AnalysisRecord | list[AnalysisRecord],
         timestamp: datetime,
-        extension: str = 'log',
+        stem: str | None = None,
+        extension: str = 'md',
         dir_path: Path = LOG_ANALYZE_PATH,
-        a: bool = False
 ) -> Path:
 
-    file_stem = analysis_record.paths[0].stem
+    if isinstance(records, AnalysisRecord):
+        records = [records]
+
     dir_path.mkdir(parents=True, exist_ok=True)
-    if a:
-        path = _build_report_path(None, timestamp, extension, dir_path)
-    else:
-        path = _build_report_path(file_stem, timestamp, extension, dir_path)
+    path = _build_report_path(stem, timestamp, extension, dir_path)
 
-    content = _build_single_report(analysis_record)
+    mode = records[0].mode if records else None
+    header = _build_header_md(timestamp, stem, mode)
+    table = _build_table(records)
+    content = f"{header}\n\n{table}"
 
-    with open(path, 'w' if not a else 'a', encoding="UTF-8") as f:
-        f.write(content)
-        if a:
-            f.write(f"\n{'---' * 20}\n")
+    notes = _build_notes(records)
+    if notes:
+        content += f"\n\n## Notes\n\n{notes}"
+
+    with open(path, 'w', encoding="UTF-8") as f:
+        f.write(content + "\n")
 
     return path
