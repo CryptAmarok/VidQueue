@@ -24,7 +24,7 @@ class AnalysisRecord:
     durations: tuple[float, float]
     mode: SCAN_MODE
     status: RECORD_STATUS
-    score: float | str | None = None
+    score: float | None = None
     reduction: float | None = None
     sizes: tuple[int, int] | None = None
     note: str = ""
@@ -32,8 +32,11 @@ class AnalysisRecord:
 
 def _format_bytes(size: int) -> str:
 
+    sign = ''
+
     if size < 0:
-        raise ValueError(f"Size cannot be negative: {size}")
+        sign = '-'
+        size = abs(size)
 
     if size == 0:
         return "0 B"
@@ -44,7 +47,7 @@ def _format_bytes(size: int) -> str:
     value = round(size / 1000 ** index, 2)
     formatted = f"{value}".removesuffix(".0")
 
-    return f"{formatted} {units[index]}"
+    return f"{sign}{formatted} {units[index]}"
 
 
 def _format_duration(seconds: float):
@@ -75,7 +78,7 @@ def _build_single_report(record: AnalysisRecord) -> str:
     size_before, size_after = record.sizes or (0, 0)
     saved_bytes = size_before - size_after
 
-    quality_str = record.score if record.score is not None else "N/A"
+    quality_str = f"{record.score}%" if record.score is not None else "N/A"
     saved_str = (
         f"{_format_bytes(saved_bytes)} - {record.reduction}%"
         if record.reduction is not None

@@ -81,7 +81,7 @@ def analyze(
         file_path: Path,
         compressed_file_path: Path,
         mode: str = 'fast') -> Generator[
-        dict[str, str | float | None], None, None]:
+        dict[str, float | str | None], None, None]:
     """
     Analyzes the quality of a compressed video against the original
         using SSIM/PSNR (fast mode) or VMAF (deep mode) metrics.
@@ -110,8 +110,8 @@ def analyze(
             include:
             - 'percent' (float | None): Current progress percentage 
                 (0.0 - 100.0).
-            - 'final' (str | None): The final quality score 
-                (e.g., '95.50%'), yielded only in the final iteration.
+            - 'final' (float | None): The final quality score 
+                (e.g., 95.5), yielded only in the final iteration.
             - 'error' (str): (Optional) Error message if the subprocess 
                 fails.
 
@@ -202,7 +202,7 @@ def analyze(
                     final_res = calc_ssim_psnr(ssim, psnr)
 
                     yield {'percent': percent,
-                           'final': f'{final_res}%'}
+                           'final': final_res}
                 else:
                     yield {'percent': None, 'final': None}
             case 'deep':
@@ -210,7 +210,7 @@ def analyze(
                 vmaf_val = results.get('vmaf', None)
                 if vmaf_val is not None:
                     yield {'percent': percent,
-                           'final': f"{round(vmaf_val, 2)}%"}
+                           'final': round(vmaf_val, 2)}
                 else:
                     yield {'percent': None, 'final': None}
     except Exception as e:

@@ -88,7 +88,7 @@ def _run_analysis(
     original_video: Path,
     converted_video: Path,
     intensity: str
-) -> str | float | None:
+) -> float | None:
     """Runs analysis, prints terminal progress, and returns final score."""
     final_score = None
 
@@ -99,9 +99,9 @@ def _run_analysis(
                 end="",
                 flush=True,
             )
-        else:
+        elif isinstance(status['final'], float):
             final_score = status["final"]
-            print(f"\rquality: {final_score}\033[K")
+            print(f"\rquality: {final_score}%\033[K")
 
     return final_score
 
@@ -136,7 +136,7 @@ def analyze_mode(args) -> int:
             f.write(
                 f"file: {args.input_path.name} -> {args.output_path.name}\n")
             f.write(f"scan mode: {args.intensity}\n")
-            f.write(f"result: {res}")
+            f.write(f"result: {res}%")
 
     return 0
 
