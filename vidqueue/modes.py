@@ -173,7 +173,7 @@ def _analyze_pair(
             status = 'SKIPPED'
             note = "Duration difference exceeds the allowed tolerance"
         else:
-            reduction = matcher.calculate_size_reduction(org_path, con_path)
+            reduction = matcher.calculate_size_reduction(org_size, con_size)
             res = _run_analysis(org_path, con_path, intensity)
 
             if res is None:

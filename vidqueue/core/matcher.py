@@ -27,17 +27,15 @@ def get_matched_pairs(
 
 
 def calculate_size_reduction(
-    original_video: Path,
-    converted_video: Path
+    original_video_size: int,
+    converted_video_size: int
 ) -> float:
     """Calculates the percentage reduction in file size."""
-    orig_vid = original_video.stat().st_size
-    conv_vid = converted_video.stat().st_size
 
-    if orig_vid == 0:
+    if original_video_size == 0:
         return 0
 
-    reduction = (1.0 - (conv_vid/orig_vid)) * 100
+    reduction = (1.0 - (converted_video_size/original_video_size)) * 100
     return round(reduction, 2)
 
 
