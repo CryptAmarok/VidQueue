@@ -4,7 +4,7 @@ from pathlib import Path
 from vidqueue import utils
 from vidqueue.config import CONFIG
 from vidqueue.core import ffmpeg_runner, matcher, queue_manager
-from vidqueue.reporter import AnalysisRecord, report
+from vidqueue.reporter import SCAN_MODE, AnalysisRecord, report
 from vidqueue.video_analyzer import analyze
 
 
@@ -141,6 +141,56 @@ def analyze_mode(args) -> int:
     return 0
 
 
+def _analyze_pair(
+        stem: str,
+        org_path: Path,
+        con_path: Path,
+        tolerance: float,
+        intensity: SCAN_MODE
+) -> AnalysisRecord:
+
+    res = reduction = None
+    note = ""
+
+    org_size = org_path.stat().st_size
+    con_size = con_path.stat().st_size
+
+    try:
+        org_duration = ffmpeg_runner.get_video_length(org_path)
+        con_duration = ffmpeg_runner.get_video_length(con_path)
+    except ValueError:
+        org_duration = con_duration = 0.0
+        status = "FAILED"
+        note = "Failed to read video duration"
+    else:
+        if matcher.is_duration_mismatched(
+            org_duration, con_duration, tolerance
+        ):
+            print(
+                f"\n[WARN] Skipping '{stem}': duration difference "
+                f"exceeds {tolerance}s tolerance."
+            )
+            status = 'SKIPPED'
+            note = "Duration difference exceeds the allowed tolerance"
+        else:
+            reduction = matcher.calculate_size_reduction(org_path, con_path)
+            res = _run_analysis(org_path, con_path, intensity)
+
+            if res is None:
+                status = "FAILED"
+            else:
+                status = "OK"
+
+    return AnalysisRecord(
+        (org_path, con_path),
+        (org_duration, con_duration),
+        intensity,
+        status, res, reduction,
+        (org_size, con_size),
+        note
+    )
+
+
 def analyze_queue_mode(args) -> int:
     if not args.input_path.is_dir():
         print(f"The input path: '{args.input_path}' must be a directory.")
@@ -157,55 +207,20 @@ def analyze_queue_mode(args) -> int:
         return 0
 
     session_ts = datetime.now()
-    has_failure = False
+
+    analysis_records = []
 
     for stem, (org_path, con_path) in video_pairs.items():
         print(stem)
-        res = reduction = None
-        note = ""
-
-        org_size = org_path.stat().st_size
-        con_size = con_path.stat().st_size
-
-        try:
-            org_duration = ffmpeg_runner.get_video_length(org_path)
-            con_duration = ffmpeg_runner.get_video_length(con_path)
-        except ValueError:
-            org_duration = con_duration = 0.0
-            has_failure = True
-            status = "FAILED"
-            note = "Failed to read video duration"
-        else:
-            if matcher.is_duration_mismatched(
-                org_duration, con_duration, args.tolerance
-            ):
-                print(
-                    f"\n[WARN] Skipping '{stem}': duration difference "
-                    f"exceeds {args.tolerance}s tolerance."
-                )
-                status = 'SKIPPED'
-                note = "Duration difference exceeds the allowed tolerance"
-            else:
-                reduction = matcher.calculate_size_reduction(org_path, con_path)
-                res = _run_analysis(org_path, con_path, args.intensity)
-
-                if res is None:
-                    has_failure = True
-                    status = "FAILED"
-                else:
-                    status = "OK"
-
-        a_record = AnalysisRecord(
-            (org_path, con_path),
-            (org_duration, con_duration),
-            args.intensity,
-            status, res, reduction,
-            (org_size, con_size),
-            note
+        analysis_records.append(
+            _analyze_pair(stem, org_path, con_path,
+                          args.tolerance, args.intensity)
         )
-        report(a_record, session_ts, a=True)
 
-    return 1 if has_failure else 0
+        report(analysis_records, session_ts)
+
+    return 1 if any(
+        record.status == "FAILED" for record in analysis_records) else 0
 
 
 def resume_mode() -> int:
