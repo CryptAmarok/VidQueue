@@ -15,17 +15,17 @@ class ConversionConfig:
     extra: dict
 
 
-def save_queue_state(video_paths: list[Path], output_path: Path,
-                     ffmpeg_args: dict, extra: dict) -> None:
+def save_queue_state(
+        video_paths: list[Path], config: ConversionConfig) -> None:
     """Save the current queue state to a JSON file."""
 
     data = {
         'videos_list': [str(path) for path in video_paths],
-        'output_path': str(output_path),
+        'output_path': str(config.output_path),
         'ffmpeg_settings': {
-            'codec': ffmpeg_args.get("codec"),
-            'gpu': ffmpeg_args.get("gpu"),
-            'kwargs': extra
+            'codec': config.codec,
+            'gpu': config.is_gpu,
+            'kwargs': config.extra
         }
     }
 
@@ -35,7 +35,7 @@ def save_queue_state(video_paths: list[Path], output_path: Path,
     TMP_FILE.replace(STATE_FILE)
 
 
-def load_queue() -> dict | None:
+def load_queue() -> tuple[list[Path], ConversionConfig] | None:
     try:
         with STATE_FILE.open("r", encoding="utf-8") as f:
             data = json.load(f)
@@ -47,11 +47,14 @@ def load_queue() -> dict | None:
     ffmpeg_settings = data.get('ffmpeg_settings', None)
 
     if videos_list and output_path and ffmpeg_settings:
-        return {
-            'videos_list': videos_list,
-            'output_path': output_path,
-            'ffmpeg_settings': ffmpeg_settings
-        }
+        return (
+            videos_list, ConversionConfig(
+                Path(output_path),
+                ffmpeg_settings.get('codec') or 'libx264',
+                ffmpeg_settings.get('gpu') or False,
+                ffmpeg_settings.get('kwargs') or {}
+            )
+        )
     else:
         return None
 

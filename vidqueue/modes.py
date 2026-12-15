@@ -46,8 +46,7 @@ def _process_queue(
 
     remaining_files = files[::-1]
     queue_manager.save_queue_state(
-        remaining_files, config.output_path, {
-            'codec': config.codec, 'gpu': config.is_gpu}, config.extra
+        video_paths=remaining_files, config=config
     )
     has_error = False
     for file in files:
@@ -65,8 +64,7 @@ def _process_queue(
         remaining_files.pop()
 
         queue_manager.save_queue_state(
-            remaining_files, config.output_path, {
-                'codec': config.codec, 'gpu': config.is_gpu}, config.extra
+            video_paths=remaining_files, config=config
         )
     queue_manager.clear_queue()
     return 1 if has_error else 0
@@ -241,19 +239,15 @@ def analyze_queue_mode(args) -> int:
 
 
 def resume_mode() -> int:
-    load_queue = queue_manager.load_queue()
-
-    if load_queue is None:
-        print("File isn't exist")
+    loaded = queue_manager.load_queue()
+    if not loaded:
+        print("Queue state file does not exist.")
         return 0
 
-    video_list = load_queue['videos_list'][::-1]
-    ffmpeg_settings = load_queue['ffmpeg_settings']
-    config = queue_manager.ConversionConfig(
-        Path(load_queue['output_path']),
-        ffmpeg_settings.get('codec') or 'libx264',
-        ffmpeg_settings.get('gpu') or False,
-        ffmpeg_settings.get('kwargs') or {},
-    )
+    videos_list, config = loaded
+
+    utils.check_dest_path(config.output_path)
+
+    video_list = videos_list[::-1]
 
     return _process_queue(files=video_list, config=config)

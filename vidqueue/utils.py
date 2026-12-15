@@ -4,10 +4,7 @@ from collections.abc import Generator
 from pathlib import Path
 from typing import Any
 
-from vidqueue.config import CONFIG
 from vidqueue.core import ffmpeg_runner
-
-GPU = CONFIG['hardware']['gpu']
 
 # TODO: Extract supported formats to json file in future to separate
 #       configuration from logic.
@@ -120,22 +117,6 @@ def log_corrupted(date_now: str, message: str):
     with open(f'{date_now}_corrupted.txt', 'a',
               encoding='utf-8') as f:
         f.write(f'{message}\n')
-
-
-def build_ffmpeg_kwargs(file: Path, args) -> dict:
-    """Build a cleaned kwargs dict for ffmpeg, removing None values."""
-    width = ffmpeg_runner.get_video_width(file)
-
-    ffmpeg_kwargs = {
-        "file_path": file,
-        "new_file_path": args.output_path / file.name,
-        "width": width,
-        "codec": args.codec,
-        "is_gpu": args.gpu,
-        "gpu_vendor": GPU,
-    }
-
-    return {k: v for k, v in ffmpeg_kwargs.items() if v is not None}
 
 
 def execute_ffmpeg(cmd: list) -> bool:
