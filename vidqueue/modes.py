@@ -47,7 +47,7 @@ def run_mode(args, total_files: list[Path]) -> int:
     if args.kwargs:
         extra = utils.parse_kwargs(args.kwargs)
 
-    remaining_files = total_files.copy()
+    remaining_files = total_files[::-1]
     queue_manager.save_queue_state(
         remaining_files, args.output_path, {
             'codec': args.codec, 'gpu': args.gpu}, extra
@@ -67,7 +67,7 @@ def run_mode(args, total_files: list[Path]) -> int:
                 return 1
             continue
 
-        remaining_files.pop(0)
+        remaining_files.pop()
         queue_manager.save_queue_state(
             remaining_files, args.output_path, {
                 'codec': args.codec, 'gpu': args.gpu}, extra
