@@ -8,8 +8,12 @@ from vidqueue.reporter import SCAN_MODE, AnalysisRecord, report
 from vidqueue.video_analyzer import analyze
 
 
-def process_file(file, args, extra: dict, date_now: str,
-                 total_files: list) -> int:
+def process_file(
+    file: Path,
+    config: queue_manager.ConversionConfig,
+    date_now: str,
+    total_files: list[Path]
+) -> int:
     """Convert a single media file using ffmpeg."""
     name = file.name
 
@@ -20,61 +24,74 @@ def process_file(file, args, extra: dict, date_now: str,
             return 1
         return 1
 
-    clean_kwargs = utils.build_ffmpeg_kwargs(file, args)
+    width = ffmpeg_runner.get_video_width(file_path=file)
 
-    cmd = ffmpeg_runner.prep_ffmpeg(**clean_kwargs, **extra)
+    cmd = ffmpeg_runner.prep_ffmpeg(
+        file_path=file, new_file_path=config.output_path / name,
+        width=width, codec=config.codec, is_gpu=config.is_gpu,
+        **config.extra
+    )
 
     if cmd is None:
         return 1
 
-    if not utils.convert_video(clean_kwargs['file_path'], cmd):
+    if not utils.convert_video(file, cmd):
         utils.log_corrupted(date_now, f'Failed to convert: {name}')
         return 1
     return 0
 
 
+def _process_queue(
+        files: list[Path], config: queue_manager.ConversionConfig) -> int:
+
+    remaining_files = files[::-1]
+    queue_manager.save_queue_state(
+        remaining_files, config.output_path, {
+            'codec': config.codec, 'gpu': config.is_gpu}, config.extra
+    )
+    has_error = False
+    for file in files:
+
+        date_now = datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
+        try:
+            process_code = process_file(
+                file, config, date_now, files)
+        except KeyboardInterrupt:
+            print('Program interrupted by user.')
+            return 1
+        if process_code:
+            has_error = True
+
+        remaining_files.pop()
+
+        queue_manager.save_queue_state(
+            remaining_files, config.output_path, {
+                'codec': config.codec, 'gpu': config.is_gpu}, config.extra
+        )
+    queue_manager.clear_queue()
+    return 1 if has_error else 0
+
+
 def run_mode(args, total_files: list[Path]) -> int:
     """Run conversion mode: validate output path and process all target
        files."""
+
     if args.output_path.suffix:
         print("The output path must be a directory, not a file.")
         return 1
-
-    # create a folder for converted recordings if not exists
-    utils.check_dest_path(args.output_path)
 
     extra = {}
     if args.kwargs:
         extra = utils.parse_kwargs(args.kwargs)
 
-    remaining_files = total_files[::-1]
-    queue_manager.save_queue_state(
-        remaining_files, args.output_path, {
-            'codec': args.codec, 'gpu': args.gpu}, extra
+    config = queue_manager.ConversionConfig(
+        args.output_path, args.codec or 'libx264', args.gpu, extra
     )
 
-    for file in total_files:
+    # create a folder for converted recordings if not exists
+    utils.check_dest_path(config.output_path)
 
-        date_now = datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
-        try:
-            process_code = process_file(
-                file, args, extra, date_now, total_files)
-        except KeyboardInterrupt:
-            print('Program interrupted by user.')
-            return 1
-        if process_code:
-            if len(total_files) == 1:
-                return 1
-            continue
-
-        remaining_files.pop()
-        queue_manager.save_queue_state(
-            remaining_files, args.output_path, {
-                'codec': args.codec, 'gpu': args.gpu}, extra
-        )
-
-    queue_manager.clear_queue()
-    return 0
+    return _process_queue(total_files, config)
 
 
 def list_mode(total_files: list[Path]) -> int:
@@ -230,43 +247,13 @@ def resume_mode() -> int:
         print("File isn't exist")
         return 0
 
-    video_list = load_queue['videos_list'].copy()
-    output_path = load_queue['output_path']
+    video_list = load_queue['videos_list'][::-1]
     ffmpeg_settings = load_queue['ffmpeg_settings']
-    codec = ffmpeg_settings.get('codec') or 'libx264'
-    is_gpu = ffmpeg_settings.get('gpu') or False
-    extra = ffmpeg_settings.get('kwargs') or {}
+    config = queue_manager.ConversionConfig(
+        Path(load_queue['output_path']),
+        ffmpeg_settings.get('codec') or 'libx264',
+        ffmpeg_settings.get('gpu') or False,
+        ffmpeg_settings.get('kwargs') or {},
+    )
 
-    has_errors = False
-
-    while video_list:
-        date_now = datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
-        act_video = Path(video_list[-1])
-        new_file_path = Path(output_path) / act_video.name
-        act_width = ffmpeg_runner.get_video_width(Path(act_video))
-
-        current_cmd = ffmpeg_runner.prep_ffmpeg(
-            file_path=act_video,
-            new_file_path=new_file_path,
-            width=act_width,
-            codec=codec,
-            is_gpu=is_gpu,
-            **extra
-        )
-
-        if not current_cmd:
-            return 1
-
-        if not utils.convert_video(act_video, current_cmd):
-            utils.log_corrupted(date_now, f'Failed to convert: {act_video}')
-            has_errors = True
-
-        video_list.pop()
-        queue_manager.save_queue_state(
-            video_list,
-            Path(output_path),
-            {'codec': codec, 'gpu': is_gpu},
-            extra=extra
-        )
-    queue_manager.clear_queue()
-    return 1 if has_errors else 0
+    return _process_queue(files=video_list, config=config)

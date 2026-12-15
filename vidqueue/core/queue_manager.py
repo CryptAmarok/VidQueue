@@ -1,9 +1,18 @@
 import json
+from dataclasses import dataclass
 from pathlib import Path
 
 STATE_DIR = Path(__file__).resolve().parents[2]
 STATE_FILE = STATE_DIR / ".queue_state.json"
 TMP_FILE = STATE_DIR / ".queue_state.tmp"
+
+
+@dataclass
+class ConversionConfig:
+    output_path: Path
+    codec: str
+    is_gpu: bool
+    extra: dict
 
 
 def save_queue_state(video_paths: list[Path], output_path: Path,
