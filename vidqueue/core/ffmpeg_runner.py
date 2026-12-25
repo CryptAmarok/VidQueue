@@ -173,12 +173,16 @@ def run_ffmpeg(cmd_params: list[str]) -> Generator[
                                    text=True,
                                    encoding='utf-8')
 
+        percent = 0.0
+        bitrate = 'N/A'
+
         required = ('time', 'bitrate', 'speed')
         regex_parser = re.compile(r"(\w+)=\s*([^\s]+)")
         first_time = time.monotonic()
-        for line in process.stdout: # type: ignore
+        for line in process.stdout:  # type: ignore
             if 'time=' in line:
                 second_time = time.monotonic()
+                # throttle UI updated to 1s to reduce CPU overhead
                 if not (second_time - first_time >= 1.0 or 'bitrate:' in line):
                     continue
                 d_line = dict(regex_parser.findall(line))
@@ -191,6 +195,7 @@ def run_ffmpeg(cmd_params: list[str]) -> Generator[
 
                 percent = min(100.0, (raw_time/video_length * 100))
                 str_time = d_line['speed'][:-1]
+                bitrate = d_line["bitrate"]
                 try:
                     speed_val = float(str_time)
                     if speed_val <= 0.0:
@@ -210,7 +215,7 @@ def run_ffmpeg(cmd_params: list[str]) -> Generator[
                 yield {
                     'percent': percent,
                     'time_left': time_repr,
-                    'bitrate': d_line["bitrate"]
+                    'bitrate': bitrate
                 }
                 first_time = time.monotonic()
 
@@ -218,26 +223,19 @@ def run_ffmpeg(cmd_params: list[str]) -> Generator[
         if process.returncode != 0:
             err_msg = f"FFmpeg finished with error code: {process.returncode}"
             raise InvalidMediaError(err_msg)
-        try:
-            if percent != 100.0:
-                yield {
-                    'percent': 100.0,
-                    'time_left': '0:00:00',
-                    'bitrate': d_line["bitrate"]
-                }
-        except (NameError, KeyError):
+        # Emit final 100% update if the loop skipped it 
+        # (e.g. very short videos)
+        if percent < 100.0:
             yield {
-                'percent': 'N/A',
-                'time_left': 'N/A',
-                'bitrate': 'N/A'
+                'percent': 100.0,
+                'time_left': '0:00:00',
+                'bitrate': bitrate
             }
 
-    except KeyboardInterrupt:
-        print("\nProcess interrupted by user.")
-
-    except Exception as e:
-        print(f'\nUnexcpeted Error: {e}')
-
     finally:
-        if process is not None and process.poll() is None:
-            process.terminate()
+        if process is not None:
+            if process.poll() is None:
+                process.terminate()
+                process.wait()
+            if process.stdout:
+                process.stdout.close()
