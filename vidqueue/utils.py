@@ -130,7 +130,8 @@ def execute_ffmpeg(cmd: list) -> bool:
             )
         print()
         return True
-    except Exception:
+    except (ffmpeg_runner.InvalidMediaError, ValueError) as e:
+        print(f'\nError: {e}')
         return False
 
 

@@ -56,7 +56,7 @@ def _process_queue(
             process_code = process_file(
                 file, config, date_now, files)
         except KeyboardInterrupt:
-            print('Program interrupted by user.')
+            print('\nProgram interrupted by user.')
             return 1
         if process_code:
             has_error = True
@@ -173,7 +173,7 @@ def _analyze_pair(
     try:
         org_duration = ffmpeg_runner.get_video_length(org_path)
         con_duration = ffmpeg_runner.get_video_length(con_path)
-    except ValueError:
+    except (ValueError, ffmpeg_runner.InvalidMediaError):
         org_duration = con_duration = 0.0
         status = "FAILED"
         note = "Failed to read video duration"

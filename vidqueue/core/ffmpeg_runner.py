@@ -3,7 +3,7 @@ import re
 import shutil
 import subprocess
 import time
-from typing import Generator
+from collections.abc import Generator
 
 from vidqueue.config import CONFIG
 
@@ -20,39 +20,44 @@ def is_ffmpeg_installed() -> bool:
     return bool(shutil.which("ffmpeg"))
 
 
-def get_video_width(file_path: pathlib.Path) -> int:
-    """Return the total width of the video file in pixels."""
+def _run_ffprobe(file_path: pathlib.Path, *extra_args: str) -> str:
     commands = [
         'ffprobe',
         '-v', 'error',
-        '-select_streams', 'v:0',
-        '-show_entries', 'stream=width',
+        *extra_args,
         '-of', 'default=nw=1:nk=1',
-        str(file_path)
+        str(file_path),
     ]
     try:
-        result = subprocess.run(commands, capture_output=True,
-                                text=True, check=True).stdout
-        return int(result.splitlines()[0])
-
+        return subprocess.run(
+            commands, capture_output=True, text=True, check=True
+        ).stdout.strip()
     except subprocess.CalledProcessError as e:
         error_msg = f"ERROR: ffprobe encountered a problem with {file_path}"
         raise InvalidMediaError(error_msg) from e
 
-    except ValueError as e:
-        error_msg = "ERROR: ffprobe didn't return a valid number " \
-            f"for {file_path}"
-        raise ValueError(error_msg) from e
+
+def get_video_width(file_path: pathlib.Path) -> int:
+    """Return the total width of the video file in pixels."""
+    output = _run_ffprobe(file_path, '-select_streams',
+                          'v:0', '-show_entries', 'stream=width')
+    try:
+        return int(output.splitlines()[0])
+    except (ValueError, IndexError) as e:
+        raise ValueError(
+            f"ERROR: ffprobe didn't return a valid number for {file_path}"
+        ) from e
 
 
-def get_video_length(file_path: pathlib. Path):
+def get_video_length(file_path: pathlib.Path) -> float:
     """Returns the total length of the video file in seconds."""
-    result = subprocess.run(["ffprobe", "-v", "error", "-show_entries",
-                             "format=duration", "-of",
-                             "default=noprint_wrappers=1:nokey=1", file_path],
-                            stdout=subprocess.PIPE,
-                            stderr=subprocess.STDOUT)
-    return float(result.stdout)
+    output = _run_ffprobe(file_path, '-show_entries', 'format=duration')
+    try:
+        return float(output)
+    except ValueError as e:
+        raise ValueError(
+            f"ERROR: ffprobe didn't return a valid number for {file_path}"
+        ) from e
 
 
 def prep_ffmpeg(file_path: pathlib.Path, new_file_path: pathlib.Path,
@@ -223,7 +228,7 @@ def run_ffmpeg(cmd_params: list[str]) -> Generator[
         if process.returncode != 0:
             err_msg = f"FFmpeg finished with error code: {process.returncode}"
             raise InvalidMediaError(err_msg)
-        # Emit final 100% update if the loop skipped it 
+        # Emit final 100% update if the loop skipped it
         # (e.g. very short videos)
         if percent < 100.0:
             yield {
